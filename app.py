@@ -28,7 +28,7 @@ EXAMPLE = {
     'stock': '7',
     'average_lead_time': '2',
     'max_lead_time': '2',
-    'daily_sales': '3, 4, 4, 5, 6, 4, 3, 4, 3, 4',
+    'daily_sales': '3, 3, 6',
     'average_sales': '4',
     'target_days': DEFAULT_TARGET_DAYS,
 }
@@ -112,13 +112,35 @@ COLUMNS = {
 }
 
 
+SALES_DAYS = {f'sales_day{day}': f'{day}일차 판매량' for day in range(1, 4)}
+MANUAL_COLUMNS = {}
+for key, label in COLUMNS.items():
+    if key == 'daily_sales':
+        MANUAL_COLUMNS.update(SALES_DAYS)
+    else:
+        MANUAL_COLUMNS[key] = label
+
+
+def with_sales_average(values, daily_cells):
+    recorded = [cell for cell in daily_cells if cell]
+    quantities = [float(cell) for cell in recorded]
+    if any(not math.isfinite(value) or value < 0 for value in quantities):
+        raise ValueError('일차별 판매량은 0 이상의 숫자로 입력하세요.')
+    return dict(values, daily_sales=', '.join(recorded),
+                average_sales=str(mean(quantities)) if quantities else '')
+
+
 def evaluate_rows(rows):
     results = []
     valid_entries = {}
     errors = []
     for row_number, values in rows:
         try:
+            if 'sales_day1' in values:
+                values = with_sales_average(values, [values[key] for key in SALES_DAYS])
             missing = [label for key, label in COLUMNS.items() if not values[key]]
+            if not values['daily_sales'] and 'sales_day1' in values:
+                raise ValueError('1~3일차 판매량을 한 칸 이상 입력하세요.')
             if missing:
                 raise ValueError('다음 항목을 입력하세요. ' + ', '.join(missing))
             name = values['name']
@@ -199,23 +221,25 @@ def render_inputs(entries):
     rows = []
     for index in range(max(INITIAL_ROWS, len(entries))):
         values = entries[index] if index < len(entries) else {}
+        if 'sales_day1' not in values:
+            recorded = values.get('daily_sales', '').replace(',', ' ').split()[-3:]
+            values = dict(values, **dict(zip(SALES_DAYS, recorded)))
         cells = [f'<th scope="row">{index + 1}</th>']
-        for key, label in COLUMNS.items():
+        for key, label in MANUAL_COLUMNS.items():
             default = DEFAULT_TARGET_DAYS if key == 'target_days' else ''
             value = escape(values.get(key, default))
             name = f'{key}_{index}'
             accessible_name = f'aria-label="{index + 1}행 {label}"'
-            if key == 'daily_sales':
-                control = (
-                    f'<textarea name="{name}" {accessible_name} maxlength="500" '
-                    f'placeholder="3, 4, 6" rows="1">{value}</textarea>'
-                )
-            else:
-                attributes = 'maxlength="80"' if key == 'name' else 'type="number" min="0" step="any"'
-                if key == 'target_days':
-                    attributes = 'type="number" min="1" step="1"'
-                control = f'<input name="{name}" {accessible_name} {attributes} value="{value}">'
-            cells.append(f'<td>{control}</td>')
+            attributes = 'type="number" min="0" step="any"'
+            if key == 'name':
+                attributes = 'maxlength="80"'
+            elif key == 'target_days':
+                attributes = 'type="number" min="1" step="1"'
+            elif key == 'average_sales':
+                attributes = 'readonly data-sales-average'
+            elif key in SALES_DAYS:
+                attributes += ' data-daily-sales'
+            cells.append(f'<td><input name="{name}" {accessible_name} {attributes} value="{value}"></td>')
         rows.append('<tr>' + ''.join(cells) + '</tr>')
     return ''.join(rows)
 
@@ -245,6 +269,7 @@ def render_page(entries=(), products=None, results=(), message='', errors=(), mo
         )
 
     return PAGE.substitute(
+        back_visibility='hidden' if mode == 'home' else '',
         home_visibility='' if mode == 'home' else 'hidden',
         manual_visibility='' if mode == 'manual' else 'hidden',
         excel_visibility='' if mode == 'excel' else 'hidden',
@@ -272,6 +297,15 @@ class InventoryHandler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == '/app-icon.png':
+            body = (APP_DIR / 'app-icon.png').read_bytes()
+            self.send_response(200)
+            self.send_header('Content-Type', 'image/png')
+            self.send_header('Content-Length', str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+
         if url.path == '/template.xlsx':
             body = EXCEL_TEMPLATE.read_bytes()
             self.send_response(200)
@@ -302,6 +336,8 @@ class InventoryHandler(BaseHTTPRequestHandler):
             entries = [products[name] for name in query.get('product', [])[:MAX_MANUAL_ROWS] if name in products]
         results = [(values['name'], calculate_rop(values)) for values in entries]
         message = f'상품 {len(entries)}개를 저장했습니다.' if entries and 'saved' in query else ''
+        if entries and 'product' in query and any('sales_day1' not in values for values in entries):
+            message = '이전 상품을 불러왔습니다. 다시 계산하면 입력 표에 표시된 최근 최대 3일의 기록을 사용합니다.'
         self.send_page(render_page(entries, products, results, message, mode='manual'))
 
     def upload_excel(self):
@@ -353,7 +389,7 @@ class InventoryHandler(BaseHTTPRequestHandler):
         entries = []
         rows = []
         for index in range(row_count):
-            values = {key: fields.get(f'{key}_{index}', [''])[0].strip() for key in COLUMNS}
+            values = {key: fields.get(f'{key}_{index}', [''])[0].strip() for key in MANUAL_COLUMNS if key != 'average_sales'}
             entries.append(values)
             if any(value for key, value in values.items() if key != 'target_days'):
                 rows.append((index + 1, values))

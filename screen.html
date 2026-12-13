@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>재고·발주 관리</title>
+<link rel="icon" type="image/png" href="/app-icon.png">
 <style>
 :root { color-scheme: light; font-family: system-ui, sans-serif; color: #192c29; background: #f2f6f4; }
 * { box-sizing: border-box; }
@@ -12,6 +13,10 @@ header { background: #153f37; color: white; padding: 34px 24px 38px; }
 .wrap { max-width: 1080px; margin: auto; }
 h1, h2, p { margin: 0; }
 h1 { font-size: clamp(25px, 5vw, 38px); letter-spacing: -.06em; }
+.home-link { display: inline-block; margin-bottom: 18px; color: #e1f5ed; text-decoration: none; font-weight: 650; }
+.home-link:hover { text-decoration: underline; }
+.brand { display: flex; gap: 13px; align-items: center; }
+.brand img { width: 52px; height: 52px; border-radius: 13px; }
 header p { color: #dbebe6; margin-top: 7px; }
 main { padding: 24px; }
 .card { background: white; border: 1px solid #dce7e2; border-radius: 16px; padding: 24px; }
@@ -21,8 +26,8 @@ a { color: #075c4a; text-underline-offset: 3px; }
 form, label { display: grid; gap: 8px; }
 form { gap: 14px; }
 label { font-size: 14px; font-weight: 650; }
-input, textarea { font: inherit; font-weight: 400; width: 100%; padding: 10px 11px; border: 1px solid #afc3bb; border-radius: 8px; color: inherit; background: #fcfefd; }
-textarea { resize: vertical; min-height: 68px; }
+input { font: inherit; font-weight: 400; width: 100%; padding: 10px 11px; border: 1px solid #afc3bb; border-radius: 8px; color: inherit; background: #fcfefd; }
+
 small, .card p { color: #48625a; font-size: 13px; line-height: 1.55; font-weight: 400; }
 [hidden] { display: none !important; }
 #result-sort { margin-bottom: 12px; }
@@ -44,17 +49,17 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 td, th { padding: 11px 10px; text-align: left; border-bottom: 1px solid #e3ece7; }
 thead { background: #f0f6f3; }
 td { white-space: nowrap; }
-.entry { min-width: 960px; table-layout: fixed; }
+.entry { min-width: 1040px; table-layout: fixed; }
 .entry th { vertical-align: top; }
 .column-help summary { color: #075c4a; cursor: pointer; }
 .column-help summary:hover { text-decoration: underline; text-underline-offset: 3px; }
 .column-help p { margin-top: 7px; }
 .entry th:first-child { width: 40px; }
 .entry th:nth-child(2) { width: 16%; }
-.entry th:nth-child(6) { width: 20%; }
+
 .entry td { padding: 5px 6px; border: 1px solid #e3ece7; }
-.entry input, .entry textarea { padding: 7px 8px; border-radius: 5px; }
-.entry textarea { display: block; min-height: 37px; }
+.entry input { padding: 7px 8px; border-radius: 5px; }
+.entry input[readonly] { background: #eaf4ef; }
 .order-help { margin-top: 12px; }
 .order-note { display: block; }
 .mode-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 12px; margin-top: 16px; }
@@ -66,7 +71,15 @@ td { white-space: nowrap; }
 </style>
 </head>
 <body>
-<header><div class="wrap"><h1>재고·발주 관리</h1><p>상품별 재주문점과 지금 필요한 발주량을 확인하세요.</p></div></header>
+<header>
+  <div class="wrap">
+    <a class="home-link" href="/" $back_visibility>🏠 처음으로 돌아가기</a>
+    <div class="brand">
+      <img src="/app-icon.png" alt="" width="52" height="52">
+      <div><h1>재고·발주 관리</h1><p>상품별 재주문점과 지금 필요한 발주량을 확인하세요.</p></div>
+    </div>
+  </div>
+</header>
 <main class="wrap">
 <section class="card" $home_visibility>
   <h2>입력 방식 선택</h2>
@@ -77,11 +90,11 @@ td { white-space: nowrap; }
 </section>
 <div class="card feedback">$error$message</div>
 <section class="card" id="manual" $manual_visibility>
-  <div class="section-head"><h2>상품 일괄 입력</h2><a class="button" href="/">처음으로 돌아가기</a></div>
+  <div class="section-head"><h2>상품 일괄 입력</h2></div>
   <p><a href="/?example=1">원두 예시 불러오기</a></p>
   <form action="/" method="post">
     <input type="hidden" id="row-count" name="row_count" value="$row_count" data-max="$max_manual_rows" data-target-days="$default_target_days">
-    <p id="sales-help">한 행에 상품 하나를 입력하세요. 일일 판매량은 최근 최대 10일치를 쉼표나 줄바꿈으로 구분하고, 일평균은 같은 기간 기준으로 입력하세요.</p>
+    <p id="sales-help">한 행에 상품 하나를 입력하세요. 1~3일차 판매량을 적으면 일평균이 자동 계산됩니다. 판매가 없었던 날은 0을 입력하고, 기록이 없는 날은 비워 두세요.</p>
     <div class="table-wrap" role="region" aria-label="상품 입력 표" tabindex="0">
       <table class="entry" aria-describedby="sales-help">
         <thead><tr>
@@ -98,7 +111,7 @@ td { white-space: nowrap; }
               <p>발주부터 입고·판매 가능 시점까지의 최대 기간</p>
             </details>
           </th>
-          <th scope="col">일일 판매량</th><th scope="col">일평균 판매량</th>
+          <th scope="col">1일차 판매량</th><th scope="col">2일차 판매량</th><th scope="col">3일차 판매량</th><th scope="col">일평균 판매량</th>
           <th scope="col">
             <details class="column-help">
               <summary>목표 재고 기간 (일)</summary>
@@ -118,7 +131,7 @@ td { white-space: nowrap; }
   </form>
 </section>
 <section class="card" id="excel" $excel_visibility>
-  <div class="section-head"><h2>엑셀 업로드</h2><a class="button" href="/">처음으로 돌아가기</a></div>
+  <div class="section-head"><h2>엑셀 업로드</h2></div>
   <form action="/upload" method="post" enctype="multipart/form-data">
     <p>양식을 내려받아 <strong>2행부터 한 행에 상품 하나씩</strong> 입력하세요. 첫 행은 그대로 두고, <strong>1~3일차 판매량</strong>을 한 칸에 하루씩 적으세요. 일평균은 자동 계산됩니다. 판매가 없던 날은 <strong>0</strong>을 입력하고, 기록이 없는 날은 비워 두세요.</p>
     <p><a href="/template.xlsx" download>엑셀 양식 내려받기</a></p>
@@ -163,7 +176,7 @@ addProduct.addEventListener('click', () => {
 
   const row = inputRows.rows[0].cloneNode(true);
   row.querySelector('th').textContent = index + 1;
-  for (const field of row.querySelectorAll('input, textarea')) {
+  for (const field of row.querySelectorAll('input')) {
     const key = field.name.slice(0, field.name.lastIndexOf('_'));
     field.name = key + '_' + index;
     const label = field.getAttribute('aria-label').replace(/^\d+행/, (index + 1) + '행');
@@ -175,6 +188,20 @@ addProduct.addEventListener('click', () => {
   rowCount.value = inputRows.rows.length;
   addProduct.disabled = inputRows.rows.length >= maxRows;
   row.querySelector('input').focus();
+});
+
+function updateAverage(row) {
+  const fields = Array.from(row.querySelectorAll('[data-daily-sales]'));
+  const quantities = fields.filter(field => field.value !== '').map(field => field.valueAsNumber);
+  const average = row.querySelector('[data-sales-average]');
+  average.value = quantities.length && quantities.every(value => Number.isFinite(value) && value >= 0)
+    ? (quantities.reduce((total, value) => total + value / quantities.length, 0)).toLocaleString('ko-KR', { maximumFractionDigits: 4 })
+    : '';
+}
+
+for (const row of inputRows.rows) updateAverage(row);
+inputRows.addEventListener('input', event => {
+  if (event.target.matches('[data-daily-sales]')) updateAverage(event.target.closest('tr'));
 });
 
 const resultRows = document.getElementById('result-rows');
